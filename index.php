@@ -1,32 +1,74 @@
 <?php
-require_once 'config/db.php';
-include 'includes/header.php';
+require_once __DIR__ . '/auth.php';
+include __DIR__ . '/../includes/header.php';
 
-$categories = $pdo->query("SELECT * FROM categories ORDER BY name ASC")->fetchAll();
+$stmt = $pdo->query(
+    "SELECT c.id, c.title, c.status, c.created_at,
+            u.full_name AS author_name,
+            cat.name AS category_name,
+            v.verdict,
+            (SELECT COUNT(*) FROM evidence e WHERE e.claim_id = c.id) AS evidence_count
+     FROM claims c
+     JOIN users u ON c.user_id = u.id
+     LEFT JOIN categories cat ON c.category_id = cat.id
+     LEFT JOIN verifications v ON c.id = v.claim_id
+     ORDER BY c.created_at DESC"
+);
+$claims = $stmt->fetchAll();
 ?>
 
-<div class="p-4 p-md-5 mb-4 rounded-3 bg-white border shadow-sm">
-    <div class="col-lg-8">
-        <span class="badge bg-info text-dark mb-2">Human-Reviewed Verification</span>
-        <h1 class="display-6 fw-bold">Verify Claims with Transparent Evidence</h1>
-        <p class="lead text-muted">
-            Submit viral claims, inspect supporting and opposing sources, and read clear verdicts backed by documented proof.
-        </p>
-        <a href="submit_claim.php" class="btn btn-dark px-4">Submit a Claim</a>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2 class="h4 fw-bold mb-0">Review Queue</h2>
+        <small class="text-muted">Inspect claims, attach evidence, and publish verdicts</small>
+    </div>
+    <a href="/verifylens/index.php" class="btn btn-outline-dark btn-sm">View Public Feed</a>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-dark">
+                <tr>
+                    <th>#</th>
+                    <th>Claim</th>
+                    <th>Submitted By</th>
+                    <th>Category</th>
+                    <th>Evidence</th>
+                    <th>Status</th>
+                    <th>Verdict</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($claims as $row): ?>
+                    <tr>
+                        <td><?php echo $row['id']; ?></td>
+                        <td class="fw-semibold"><?php echo htmlspecialchars($row['title']); ?></td>
+                        <td class="small"><?php echo htmlspecialchars($row['author_name']); ?></td>
+                        <td><span class="badge bg-secondary"><?php echo htmlspecialchars($row['category_name'] ?? 'General'); ?></span></td>
+                        <td><span class="badge bg-info text-dark"><?php echo $row['evidence_count']; ?></span></td>
+                        <td>
+                            <?php
+                            $badge = match($row['status']) {
+                                'published' => 'bg-success',
+                                'in_review' => 'bg-warning text-dark',
+                                default     => 'bg-secondary'
+                            };
+                            ?>
+                            <span class="badge <?php echo $badge; ?>">
+                                <?php echo ucfirst(str_replace('_', ' ', $row['status'])); ?>
+                            </span>
+                        </td>
+                        <td><?php echo htmlspecialchars($row['verdict'] ?? '—'); ?></td>
+                        <td>
+                            <a href="review.php?id=<?php echo $row['id']; ?>" class="btn btn-dark btn-sm">Review</a>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
     </div>
 </div>
 
-<div class="d-flex flex-wrap gap-2 mb-4">
-    <span class="fw-semibold align-self-center me-2">Categories:</span>
-    <?php foreach ($categories as $cat): ?>
-        <span class="badge rounded-pill bg-secondary px-3 py-2">
-            <?php echo htmlspecialchars($cat['name']); ?>
-        </span>
-    <?php endforeach; ?>
-</div>
-
-<div class="alert alert-success">
-    Database connected successfully! Ready to display published fact-checks.
-</div>
-
-<?php include 'includes/footer.php'; ?>
+<?php include __DIR__ . '/../includes/footer.php'; ?>
